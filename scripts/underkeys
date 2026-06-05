@@ -32,6 +32,19 @@ status() {
   local current_session=${1:-}
   local current_style=${2:-fg=blue,bold}
   local other_style=${3:-fg=white}
+  local compact=${4:-off}
+  local client_width=${5:-0}
+
+  local mode='full'
+  case "$compact" in
+    on|true|yes|1) mode='compact' ;;
+    off|false|no|0|'') mode='full' ;;
+    *)
+      if [[ $compact == <-> && $client_width == <-> && $client_width -lt $compact ]]; then
+        mode='compact'
+      fi
+      ;;
+  esac
 
   pick_underkeys \
     | while IFS=$'\t' read -r key index session_name; do
@@ -44,7 +57,13 @@ status() {
 
       printf '#[%s]' "$style"
 
-      if (( index >= 0 )); then
+      if [[ $mode == 'compact' ]]; then
+        if [[ -n $key ]]; then
+          printf '#[underscore]%s#[nounderscore]' "$key"
+        else
+          printf '%s' "${session_name:0:1}"
+        fi
+      elif (( index >= 0 )); then
         printf '%s' "${session_name:0:$index}"
         printf '#[underscore]%s#[nounderscore,%s]' "${session_name:$index:1}" "$style"
         printf '%s' "${session_name:$((index + 1))}"
@@ -78,7 +97,7 @@ switch_session() {
 
 case "$command" in
   status)
-    status "${2:-}" "${3:-fg=blue,bold}" "${4:-fg=white}"
+    status "${2:-}" "${3:-fg=blue,bold}" "${4:-fg=white}" "${5:-off}" "${6:-0}"
     ;;
   switch)
     switch_session "${2:-}"

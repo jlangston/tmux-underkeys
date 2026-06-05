@@ -1,55 +1,22 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env zsh
+set -e -u -o pipefail
 
 command=${1:-}
-
-underkeys_option() {
-  local option=$1
-  local default=$2
-  local value
-
-  value="$(tmux show-option -gqv "$option" 2>/dev/null || true)"
-
-  if [[ -n $value ]]; then
-    printf '%s' "$value"
-  else
-    printf '%s' "$default"
-  fi
-}
-
-list_sessions() {
-  local sort_order
-
-  sort_order="$(underkeys_option '@underkeys-sort' 'created')"
-
-  case "$sort_order" in
-    name)
-      tmux list-sessions -F '#{session_name}' | sort
-      ;;
-    tmux)
-      tmux list-sessions -F '#{session_name}'
-      ;;
-    *)
-      tmux list-sessions -F '#{session_created}	#{session_id}	#{session_name}' \
-        | sort -k1,1n -k2,2 \
-        | cut -f3-
-      ;;
-  esac
-}
 
 pick_underkeys() {
   local used_keys=''
 
-  list_sessions \
+  tmux list-sessions -F '#{session_name}' \
     | while IFS= read -r session_name; do
-      local session_lower=${session_name,,}
+      local session_lower=${(L)session_name}
       local key=''
       local index=-1
+      local i=0 char=''
 
-      for ((i = 0; i < ${#session_name}; i++)); do
-        local char=${session_lower:i:1}
+      for (( i = 0; i < ${#session_name}; i++ )); do
+        char=${session_lower:$i:1}
 
-        if [[ $char =~ [a-z0-9] && $used_keys != *"$char"* ]]; then
+        if [[ $char == [a-z0-9] && $used_keys != *"$char"* ]]; then
           key=$char
           index=$i
           used_keys+=$char
@@ -68,6 +35,7 @@ status() {
 
   pick_underkeys \
     | while IFS=$'\t' read -r key index session_name; do
+      local style=''
       if [[ "$session_name" == "$current_session" ]]; then
         style=$current_style
       else
@@ -76,10 +44,10 @@ status() {
 
       printf '#[%s]' "$style"
 
-      if [[ $index -ge 0 ]]; then
-        printf '%s' "${session_name:0:index}"
-        printf '#[underscore]%s#[nounderscore,%s]' "${session_name:index:1}" "$style"
-        printf '%s' "${session_name:index + 1}"
+      if (( index >= 0 )); then
+        printf '%s' "${session_name:0:$index}"
+        printf '#[underscore]%s#[nounderscore,%s]' "${session_name:$index:1}" "$style"
+        printf '%s' "${session_name:$((index + 1))}"
       else
         printf '%s' "$session_name"
       fi
@@ -89,13 +57,15 @@ status() {
 }
 
 switch_session() {
-  local wanted_key=${1,,}
+  local raw=${1:-}
+  local wanted_key=${(L)raw}
 
   if [[ -z ${TMUX:-} ]]; then
     echo "Not inside tmux." >&2
     exit 1
   fi
 
+  local key='' _index='' session_name=''
   while IFS=$'\t' read -r key _index session_name; do
     if [[ $key == "$wanted_key" ]]; then
       tmux switch-client -t "$session_name"
